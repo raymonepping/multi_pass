@@ -47,6 +47,8 @@ prepare_local_dirs() {
 
 require_infra_state() {
   [[ -f "${INFRA_DIR}/terraform.tfstate" ]] || die "Infrastructure state is absent. Run 'make infra' first."
+  # Reading outputs needs the providers; a disk cleanup can leave .terraform empty.
+  [[ -d "${INFRA_DIR}/.terraform/providers" ]] || terraform -chdir="${INFRA_DIR}" init -input=false >/dev/null
 }
 
 node_ip() {

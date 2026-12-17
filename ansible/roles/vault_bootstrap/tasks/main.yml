@@ -104,9 +104,30 @@
     loop_var: vault_target
   run_once: true
 
+# vault_leader is the node that is initialised and joined; after a restart any
+# node can be active, and a standby answers writes with 307. Ask for the leader.
+- name: Find the active node
+  ansible.builtin.uri:
+    url: "https://{{ hostvars[vault_leader].ansible_host }}:8200/v1/sys/leader"
+    ca_path: "{{ tls_dir }}/ca.crt"
+    return_content: true
+  register: vault_leader_status
+  until: vault_leader_status.json.leader_address | default('') | length > 0
+  retries: 30
+  delay: 2
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Address the active node
+  ansible.builtin.set_fact:
+    vault_active_api: "{{ vault_leader_status.json.leader_address }}"
+  delegate_to: localhost
+  run_once: true
+
 - name: Upload the lab platform-admin policy
   ansible.builtin.uri:
-    url: "https://{{ hostvars[vault_leader].ansible_host }}:8200/v1/sys/policies/acl/lab-platform-admin"
+    url: "{{ vault_active_api }}/v1/sys/policies/acl/lab-platform-admin"
     ca_path: "{{ tls_dir }}/ca.crt"
     method: PUT
     headers:
@@ -114,7 +135,12 @@
     body_format: json
     body:
       policy: "{{ lookup('file', playbook_dir + '/../policies/platform-admin.hcl') }}"
-    status_code: 204
+    # 307: a node that cannot forward yet, just after the election; nothing was written.
+    status_code: [204, 307]
+  register: platform_policy_upload
+  until: platform_policy_upload.status == 204
+  retries: 15
+  delay: 2
   no_log: true
   delegate_to: localhost
   become: false
@@ -140,7 +166,7 @@
 
 - name: Check whether the existing platform token remains valid
   ansible.builtin.uri:
-    url: "https://{{ hostvars[vault_leader].ansible_host }}:8200/v1/auth/token/lookup-self"
+    url: "{{ vault_active_api }}/v1/auth/token/lookup-self"
     ca_path: "{{ tls_dir }}/ca.crt"
     headers:
       X-Vault-Token: "{{ platform_token_raw.content | b64decode }}"
@@ -154,7 +180,7 @@
 
 - name: Create a renewable orphan platform token when needed
   ansible.builtin.uri:
-    url: "https://{{ hostvars[vault_leader].ansible_host }}:8200/v1/auth/token/create"
+    url: "{{ vault_active_api }}/v1/auth/token/create"
     ca_path: "{{ tls_dir }}/ca.crt"
     method: PUT
     headers:
@@ -166,8 +192,11 @@
       no_parent: true
       display_name: lab-platform-admin
     return_content: true
-    status_code: 200
+    status_code: [200, 307]
   register: new_platform_token
+  until: new_platform_token.status == 200
+  retries: 15
+  delay: 2
   no_log: true
   delegate_to: localhost
   become: false
@@ -187,7 +216,7 @@
 
 - name: Verify three Raft voters
   ansible.builtin.uri:
-    url: "https://{{ hostvars[vault_leader].ansible_host }}:8200/v1/sys/storage/raft/configuration"
+    url: "{{ vault_active_api }}/v1/sys/storage/raft/configuration"
     ca_path: "{{ tls_dir }}/ca.crt"
     headers:
       X-Vault-Token: "{{ vault_init.root_token }}"

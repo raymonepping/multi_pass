@@ -1,5 +1,18 @@
 # Operations
 
+## Daily start and stop
+
+- `make up` starts the stopped VMs, waits until each guest answers (every
+  `multipass exec` has a 20 s limit, because the first one after a start can
+  hang), steps chrony when a guest clock is more than 5 s off, then runs
+  `make ansible-converge` and `make validate`. Convergence unseals from
+  `.secrets/vault-init.json` and re-issues the platform token when Vault
+  refuses it (24 h period, so after any day off). Rerunning it is safe.
+- `make up` refuses while golden_ticket (`gt-*`) or red_pass (`red-*`) VMs
+  run: stop those with their own `make down` first.
+- `make down` stops the three VMs; Raft data, keys and state stay.
+- `make trust` once, so the browser accepts `https://<node-ip>:8200/ui`.
+
 ## Resume points
 
 Every script and every Ansible role is idempotent and safe to rerun. If
@@ -54,7 +67,7 @@ double-initialisation and skip work that is already complete.
 
 ### Vault bootstrap
 
-- **Sealed node after restart:** run `make ansible-converge`. The bootstrap role
+- **Sealed node after restart:** run `make up` (or `make ansible-converge`). The bootstrap role
   detects sealed nodes and submits the configured threshold from the existing
   ignored `.secrets/vault-init.json`. It never initializes an existing cluster.
   Manual recovery remains available using two distinct keys:

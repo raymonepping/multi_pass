@@ -10,6 +10,7 @@ ansible-playbook --syntax-check "${ROOT_DIR}/ansible/terraform.yml" \
   --extra-vars '{"vault_nodes_json":"{}","ansible_private_key_file":"/dev/null","ansible_known_hosts_file":"/dev/null","automation_digest":"syntax-check"}'
 
 if [[ -f "${INFRA_DIR}/terraform.tfstate" && -s "${SECRETS_DIR}/ansible/id_ed25519" && -s "${SECRETS_DIR}/ansible/known_hosts" ]]; then
+  require_infra_state
   topology="$(terraform -chdir="${INFRA_DIR}" output -json ansible_nodes)"
   ansible-playbook "${ROOT_DIR}/ansible/provider-smoke.yml" \
     --extra-vars "$(jq -cn \

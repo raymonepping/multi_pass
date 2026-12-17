@@ -88,6 +88,12 @@ receive the same public key through rendered cloud-init.
 
 | Target | Purpose |
 |---|---|
+| `make help` | List every target (also the default) |
+| `make up` | Start vault-1..3, wait for the guests, check clocks, converge (unseal) and validate; safe to rerun |
+| `make down` | Stop vault-1..3; nothing is deleted |
+| `make status` | VM state and Vault seal/HA state per node |
+| `make trust` / `make untrust` | Trust or remove the lab CA in the macOS System keychain (sudo) |
+| `make trust-status` | Is the CA trusted, and does macOS accept each node's certificate? |
 | `make check` | Static prerequisites and formatting |
 | `make deployment-plan` | Preview VM deployment changes |
 | `make deployment` | Apply VM deployment only |
